@@ -1,0 +1,504 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Security Primitives
+    // -------------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDateKey(d) {
+      return d is string && d.size() == 10 && d.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isValidTimeHHMM(t) {
+      return t is string && t.size() == 5 && t.matches('^[0-2][0-9]:[0-5][0-9]$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidOptionalNumber(data, field, minVal, maxVal) {
+      return !(field in data) || (data[field] is number && data[field] >= minVal && data[field] <= maxVal);
+    }
+
+    function isValidOptionalBool(data, field) {
+      return !(field in data) || (data[field] is bool);
+    }
+
+    function isValidOptionalStringList(data, field, maxItems) {
+      return !(field in data) || (
+        data[field] is list &&
+        data[field].size() <= maxItems &&
+        (data[field].size() == 0 || data[field][0] is string)
+      );
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints
+    // -------------------------------------------------------------------------
+    function isValidUserProfile(data, userId) {
+      return data.ownerId is string &&
+        data.ownerId == userId &&
+        data.ownerId == request.auth.uid &&
+        data.onboardingCompleted is bool &&
+        data.dailyStudyTargetMinutes is number &&
+        data.dailyStudyTargetMinutes >= 15 &&
+        data.dailyStudyTargetMinutes <= 720 &&
+        data.strictness in ['Balanced', 'Strict', 'Intense'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        isValidOptionalString(data, 'email', 200) &&
+        isValidOptionalString(data, 'displayName', 120) &&
+        isValidOptionalString(data, 'photoURL', 500) &&
+        isValidOptionalString(data, 'status', 80) &&
+        isValidOptionalString(data, 'field', 120) &&
+        isValidOptionalString(data, 'institution', 160) &&
+        isValidOptionalString(data, 'timeline', 120) &&
+        isValidOptionalString(data, 'goals', 1000) &&
+        isValidOptionalString(data, 'challenges', 1000) &&
+        isValidOptionalString(data, 'behaviourPatterns', 1000) &&
+        isValidOptionalString(data, 'learningPreferences', 500) &&
+        isValidOptionalString(data, 'careerTargets', 500) &&
+        isValidOptionalString(data, 'targetSkills', 500) &&
+        (!('sleepStart' in data) || isValidTimeHHMM(data.sleepStart)) &&
+        (!('sleepEnd' in data) || isValidTimeHHMM(data.sleepEnd)) &&
+        (!('morningCheckIn' in data) || isValidTimeHHMM(data.morningCheckIn)) &&
+        (!('eveningCheckIn' in data) || isValidTimeHHMM(data.eveningCheckIn)) &&
+        isValidOptionalNumber(data, 'sessionLengthMinutes', 15, 180) &&
+        isValidOptionalNumber(data, 'distractionLimitMinutes', 0, 720) &&
+        isValidOptionalBool(data, 'remindersEnabled') &&
+        (!('fixedConstraints' in data) || (data.fixedConstraints is list && data.fixedConstraints.size() <= 24 && (data.fixedConstraints.size() == 0 || data.fixedConstraints[0] is map)));
+    }
+
+    function isValidTask(data, userId) {
+      return data.ownerId is string &&
+        data.ownerId == userId &&
+        data.ownerId == request.auth.uid &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        data.category in ['Academic', 'Assignments', 'Labs', 'Exams', 'Projects', 'Career'] &&
+        data.priority in ['Critical', 'High', 'Medium', 'Low'] &&
+        data.status in ['Not Started', 'In Progress', 'Completed', 'Overdue', 'Rescheduled'] &&
+        data.estimatedMinutes is number && data.estimatedMinutes >= 5 && data.estimatedMinutes <= 12000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        isValidOptionalString(data, 'description', 2000) &&
+        (!('difficulty' in data) || data.difficulty in ['Easy', 'Moderate', 'Hard', 'Intense']) &&
+        isValidOptionalNumber(data, 'preparationLevel', 0, 100) &&
+        isValidOptionalString(data, 'dueDate', 40) &&
+        isValidOptionalString(data, 'proofRequirement', 600) &&
+        isValidOptionalStringList(data, 'followUpQuestions', 10) &&
+        (!('milestones' in data) || (data.milestones is list && data.milestones.size() <= 25 && (data.milestones.size() == 0 || data.milestones[0] is map))) &&
+        (!('evidence' in data) || data.evidence is map) &&
+        isValidOptionalString(data, 'completedAt', 50);
+    }
+
+    function isValidScheduleDay(data, userId, dateId) {
+      return data.ownerId is string &&
+        data.ownerId == userId &&
+        data.ownerId == request.auth.uid &&
+        isValidDateKey(data.date) &&
+        data.date == dateId &&
+        data.blocks is list &&
+        data.blocks.size() <= 40 &&
+        (data.blocks.size() == 0 || data.blocks[0] is map) &&
+        data.updatedAt is timestamp &&
+        isValidOptionalString(data, 'summary', 1500) &&
+        isValidOptionalNumber(data, 'focusMinutesPlanned', 0, 1440) &&
+        isValidOptionalString(data, 'generatedAt', 50);
+    }
+
+    function isValidChatMessage(data, userId) {
+      return data.ownerId is string &&
+        data.ownerId == userId &&
+        data.ownerId == request.auth.uid &&
+        data.role in ['user', 'assistant'] &&
+        data.content is string && data.content.size() >= 1 && data.content.size() <= 12000 &&
+        data.createdAt is timestamp &&
+        isValidOptionalString(data, 'triggerType', 40);
+    }
+
+    function isValidStudySession(data, userId) {
+      return data.ownerId is string &&
+        data.ownerId == userId &&
+        data.ownerId == request.auth.uid &&
+        data.label is string && data.label.size() >= 1 && data.label.size() <= 160 &&
+        data.type in ['focus', 'recovery', 'deep-work'] &&
+        data.durationMinutes is number && data.durationMinutes >= 1 && data.durationMinutes <= 480 &&
+        isValidDateKey(data.date) &&
+        data.completedAt is timestamp &&
+        isValidOptionalString(data, 'taskId', 128) &&
+        isValidOptionalNumber(data, 'hourOfDay', 0, 23);
+    }
+
+    function isValidScreenLog(data, userId) {
+      return data.ownerId is string &&
+        data.ownerId == userId &&
+        data.ownerId == request.auth.uid &&
+        data.appOrSite is string && data.appOrSite.size() >= 1 && data.appOrSite.size() <= 120 &&
+        data.category in ['Academic', 'Coding', 'Career', 'Social Media', 'Gaming', 'Entertainment', 'Other'] &&
+        data.minutes is number && data.minutes >= 1 && data.minutes <= 1440 &&
+        isValidDateKey(data.date) &&
+        data.source in ['manual', 'csv', 'json'] &&
+        data.createdAt is timestamp &&
+        isValidOptionalString(data, 'notes', 400);
+    }
+
+    function isValidSubject(data, userId) {
+      return data.ownerId is string &&
+        data.ownerId == userId &&
+        data.ownerId == request.auth.uid &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.masteryPercent is number && data.masteryPercent >= 0 && data.masteryPercent <= 100 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        isValidOptionalString(data, 'weakTopics', 1000) &&
+        isValidOptionalString(data, 'upcomingEval', 200) &&
+        isValidOptionalString(data, 'notes', 25000) &&
+        (!('preferredMode' in data) || data.preferredMode in ['Beginner Teaching', 'Examination', 'Viva', 'Coding Practice', 'Revision', 'Mock Test']);
+    }
+
+    function isValidTutorMessage(data, userId) {
+      return data.ownerId is string &&
+        data.ownerId == userId &&
+        data.ownerId == request.auth.uid &&
+        data.role in ['user', 'assistant'] &&
+        data.mode in ['Beginner Teaching', 'Examination', 'Viva', 'Coding Practice', 'Revision', 'Mock Test'] &&
+        data.content is string && data.content.size() >= 1 && data.content.size() <= 12000 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidCareerTrack(data, userId) {
+      return data.ownerId is string &&
+        data.ownerId == userId &&
+        data.ownerId == request.auth.uid &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+        data.progressPercent is number && data.progressPercent >= 0 && data.progressPercent <= 100 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        isValidOptionalString(data, 'targetDate', 40) &&
+        isValidOptionalNumber(data, 'problemsSolved', 0, 100000) &&
+        isValidOptionalNumber(data, 'projectsBuilt', 0, 10000) &&
+        isValidOptionalString(data, 'notes', 2000) &&
+        (!('milestones' in data) || (data.milestones is list && data.milestones.size() <= 25 && (data.milestones.size() == 0 || data.milestones[0] is map)));
+    }
+
+    function isValidBehaviourEvent(data, userId) {
+      return data.ownerId is string &&
+        data.ownerId == userId &&
+        data.ownerId == request.auth.uid &&
+        data.eventType in ['missed_block', 'recovery_completed', 'evidence_verified', 'evidence_needs_work', 'schedule_generated', 'task_completed', 'distraction_alert'] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        isValidDateKey(data.date) &&
+        data.createdAt is timestamp &&
+        isValidOptionalString(data, 'classification', 60) &&
+        isValidOptionalString(data, 'detail', 1500) &&
+        isValidOptionalString(data, 'mentorResponse', 1500);
+    }
+
+    function isValidWeeklyReport(data, userId) {
+      return data.ownerId is string &&
+        data.ownerId == userId &&
+        data.ownerId == request.auth.uid &&
+        data.weekRange is string && data.weekRange.size() >= 1 && data.weekRange.size() <= 60 &&
+        data.headline is string && data.headline.size() >= 1 && data.headline.size() <= 240 &&
+        data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 2500 &&
+        data.accountabilityScore is number && data.accountabilityScore >= 0 && data.accountabilityScore <= 100 &&
+        data.createdAt is timestamp &&
+        isValidOptionalStringList(data, 'wins', 10) &&
+        isValidOptionalStringList(data, 'gaps', 10) &&
+        isValidOptionalStringList(data, 'nextWeekFocus', 10);
+    }
+
+    // -------------------------------------------------------------------------
+    // User Root Profile (PII isolated strictly to owner)
+    // -------------------------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isVerifiedOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().keys().hasAll(['ownerId', 'onboardingCompleted', 'dailyStudyTargetMinutes', 'strictness', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly([
+          'ownerId', 'email', 'displayName', 'photoURL', 'onboardingCompleted',
+          'status', 'field', 'institution', 'timeline', 'goals', 'challenges',
+          'behaviourPatterns', 'learningPreferences', 'careerTargets', 'targetSkills',
+          'sleepStart', 'sleepEnd', 'dailyStudyTargetMinutes', 'sessionLengthMinutes',
+          'strictness', 'morningCheckIn', 'eveningCheckIn', 'distractionLimitMinutes',
+          'remindersEnabled', 'fixedConstraints', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'email', 'displayName', 'photoURL', 'onboardingCompleted',
+          'status', 'field', 'institution', 'timeline', 'goals', 'challenges',
+          'behaviourPatterns', 'learningPreferences', 'careerTargets', 'targetSkills',
+          'sleepStart', 'sleepEnd', 'dailyStudyTargetMinutes', 'sessionLengthMinutes',
+          'strictness', 'morningCheckIn', 'eveningCheckIn', 'distractionLimitMinutes',
+          'remindersEnabled', 'fixedConstraints', 'updatedAt'
+        ]);
+
+      allow delete: if isVerifiedOwner(userId) && isValidId(userId);
+
+      // -----------------------------------------------------------------------
+      // Tasks & Evidence-Gated Completion
+      // -----------------------------------------------------------------------
+      match /tasks/{taskId} {
+        allow get: if isValidId(userId) && isValidId(taskId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId) &&
+          isValidId(userId) && isValidId(taskId) &&
+          isValidTask(incoming(), userId) &&
+          incoming().keys().hasAll(['ownerId', 'title', 'category', 'priority', 'status', 'estimatedMinutes', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly([
+            'ownerId', 'title', 'description', 'category', 'priority', 'status',
+            'difficulty', 'preparationLevel', 'dueDate', 'estimatedMinutes',
+            'proofRequirement', 'followUpQuestions', 'milestones', 'evidence',
+            'completedAt', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+
+        allow update: if isVerifiedOwner(userId) &&
+          isValidId(userId) && isValidId(taskId) &&
+          isValidTask(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'description', 'category', 'priority', 'status',
+            'difficulty', 'preparationLevel', 'dueDate', 'estimatedMinutes',
+            'proofRequirement', 'followUpQuestions', 'milestones', 'evidence',
+            'completedAt', 'updatedAt'
+          ]);
+
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(taskId);
+      }
+
+      // -----------------------------------------------------------------------
+      // Autonomous Daily Schedule Days
+      // -----------------------------------------------------------------------
+      match /scheduleDays/{dateId} {
+        allow get: if isValidId(userId) && isValidDateKey(dateId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId) &&
+          isValidId(userId) && isValidDateKey(dateId) &&
+          isValidScheduleDay(incoming(), userId, dateId) &&
+          incoming().keys().hasAll(['ownerId', 'date', 'blocks', 'updatedAt']) &&
+          incoming().keys().hasOnly(['ownerId', 'date', 'summary', 'focusMinutesPlanned', 'generatedAt', 'blocks', 'updatedAt']) &&
+          incoming().updatedAt == request.time;
+
+        allow update: if isVerifiedOwner(userId) &&
+          isValidId(userId) && isValidDateKey(dateId) &&
+          isValidScheduleDay(incoming(), userId, dateId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().date == existing().date &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['summary', 'focusMinutesPlanned', 'generatedAt', 'blocks', 'updatedAt']);
+
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidDateKey(dateId);
+      }
+
+      // -----------------------------------------------------------------------
+      // AI Mentor Persistent Chat Messages
+      // -----------------------------------------------------------------------
+      match /chatMessages/{messageId} {
+        allow get: if isValidId(userId) && isValidId(messageId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId) &&
+          isValidId(userId) && isValidId(messageId) &&
+          isValidChatMessage(incoming(), userId) &&
+          incoming().keys().hasAll(['ownerId', 'role', 'content', 'createdAt']) &&
+          incoming().keys().hasOnly(['ownerId', 'role', 'content', 'triggerType', 'createdAt']) &&
+          incoming().createdAt == request.time;
+
+        allow update: if false;
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(messageId);
+      }
+
+      // -----------------------------------------------------------------------
+      // Study Sessions & Recovery Sprints
+      // -----------------------------------------------------------------------
+      match /studySessions/{sessionId} {
+        allow get: if isValidId(userId) && isValidId(sessionId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId) &&
+          isValidId(userId) && isValidId(sessionId) &&
+          isValidStudySession(incoming(), userId) &&
+          incoming().keys().hasAll(['ownerId', 'label', 'type', 'durationMinutes', 'date', 'completedAt']) &&
+          incoming().keys().hasOnly(['ownerId', 'label', 'type', 'durationMinutes', 'taskId', 'date', 'hourOfDay', 'completedAt']) &&
+          incoming().completedAt == request.time;
+
+        allow update: if false;
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(sessionId);
+      }
+
+      // -----------------------------------------------------------------------
+      // Screen-Time & Distraction Logs
+      // -----------------------------------------------------------------------
+      match /screenLogs/{logId} {
+        allow get: if isValidId(userId) && isValidId(logId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId) &&
+          isValidId(userId) && isValidId(logId) &&
+          isValidScreenLog(incoming(), userId) &&
+          incoming().keys().hasAll(['ownerId', 'appOrSite', 'category', 'minutes', 'date', 'source', 'createdAt']) &&
+          incoming().keys().hasOnly(['ownerId', 'appOrSite', 'category', 'minutes', 'date', 'source', 'notes', 'createdAt']) &&
+          incoming().createdAt == request.time;
+
+        allow update: if false;
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(logId);
+      }
+
+      // -----------------------------------------------------------------------
+      // Personal AI Tutor Subjects & Messages
+      // -----------------------------------------------------------------------
+      match /subjects/{subjectId} {
+        allow get: if isValidId(userId) && isValidId(subjectId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId) &&
+          isValidId(userId) && isValidId(subjectId) &&
+          isValidSubject(incoming(), userId) &&
+          incoming().keys().hasAll(['ownerId', 'name', 'masteryPercent', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['ownerId', 'name', 'masteryPercent', 'weakTopics', 'upcomingEval', 'notes', 'preferredMode', 'createdAt', 'updatedAt']) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+
+        allow update: if isVerifiedOwner(userId) &&
+          isValidId(userId) && isValidId(subjectId) &&
+          isValidSubject(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'masteryPercent', 'weakTopics', 'upcomingEval', 'notes', 'preferredMode', 'updatedAt']);
+
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(subjectId);
+
+        match /messages/{messageId} {
+          allow get: if isValidId(userId) && isValidId(subjectId) && isValidId(messageId) && isOwner(userId);
+          allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+
+          allow create: if isVerifiedOwner(userId) &&
+            isValidId(userId) && isValidId(subjectId) && isValidId(messageId) &&
+            isValidTutorMessage(incoming(), userId) &&
+            incoming().keys().hasAll(['ownerId', 'role', 'mode', 'content', 'createdAt']) &&
+            incoming().keys().hasOnly(['ownerId', 'role', 'mode', 'content', 'createdAt']) &&
+            incoming().createdAt == request.time &&
+            exists(/databases/$(database)/documents/users/$(userId)/subjects/$(subjectId));
+
+          allow update: if false;
+          allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(subjectId) && isValidId(messageId);
+        }
+      }
+
+      // -----------------------------------------------------------------------
+      // Career Roadmap Tracks
+      // -----------------------------------------------------------------------
+      match /careerTracks/{trackId} {
+        allow get: if isValidId(userId) && isValidId(trackId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId) &&
+          isValidId(userId) && isValidId(trackId) &&
+          isValidCareerTrack(incoming(), userId) &&
+          incoming().keys().hasAll(['ownerId', 'title', 'progressPercent', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['ownerId', 'title', 'targetDate', 'progressPercent', 'problemsSolved', 'projectsBuilt', 'notes', 'milestones', 'createdAt', 'updatedAt']) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+
+        allow update: if isVerifiedOwner(userId) &&
+          isValidId(userId) && isValidId(trackId) &&
+          isValidCareerTrack(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'targetDate', 'progressPercent', 'problemsSolved', 'projectsBuilt', 'notes', 'milestones', 'updatedAt']);
+
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(trackId);
+      }
+
+      // -----------------------------------------------------------------------
+      // Behavioural Events Timeline
+      // -----------------------------------------------------------------------
+      match /behaviourEvents/{eventId} {
+        allow get: if isValidId(userId) && isValidId(eventId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId) &&
+          isValidId(userId) && isValidId(eventId) &&
+          isValidBehaviourEvent(incoming(), userId) &&
+          incoming().keys().hasAll(['ownerId', 'eventType', 'title', 'date', 'createdAt']) &&
+          incoming().keys().hasOnly(['ownerId', 'eventType', 'classification', 'title', 'detail', 'mentorResponse', 'date', 'createdAt']) &&
+          incoming().createdAt == request.time;
+
+        allow update: if false;
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(eventId);
+      }
+
+      // -----------------------------------------------------------------------
+      // Weekly Behaviour Review Reports
+      // -----------------------------------------------------------------------
+      match /weeklyReports/{reportId} {
+        allow get: if isValidId(userId) && isValidId(reportId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId) &&
+          isValidId(userId) && isValidId(reportId) &&
+          isValidWeeklyReport(incoming(), userId) &&
+          incoming().keys().hasAll(['ownerId', 'weekRange', 'headline', 'summary', 'accountabilityScore', 'createdAt']) &&
+          incoming().keys().hasOnly(['ownerId', 'weekRange', 'headline', 'summary', 'wins', 'gaps', 'nextWeekFocus', 'accountabilityScore', 'createdAt']) &&
+          incoming().createdAt == request.time;
+
+        allow update: if false;
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(reportId);
+      }
+    }
+  }
+}

@@ -1,0 +1,251 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile, onboarding configuration, fixed constraints, sleep schedule, and mentor preferences.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "onboardingCompleted": { "type": "boolean" },
+        "status": { "type": "string", "maxLength": 80 },
+        "field": { "type": "string", "maxLength": 120 },
+        "institution": { "type": "string", "maxLength": 160 },
+        "timeline": { "type": "string", "maxLength": 120 },
+        "goals": { "type": "string", "maxLength": 1000 },
+        "challenges": { "type": "string", "maxLength": 1000 },
+        "behaviourPatterns": { "type": "string", "maxLength": 1000 },
+        "learningPreferences": { "type": "string", "maxLength": 500 },
+        "careerTargets": { "type": "string", "maxLength": 500 },
+        "targetSkills": { "type": "string", "maxLength": 500 },
+        "sleepStart": { "type": "string", "maxLength": 10, "pattern": "^[0-2][0-9]:[0-5][0-9]$" },
+        "sleepEnd": { "type": "string", "maxLength": 10, "pattern": "^[0-2][0-9]:[0-5][0-9]$" },
+        "dailyStudyTargetMinutes": { "type": "number" },
+        "sessionLengthMinutes": { "type": "number" },
+        "strictness": { "type": "string", "enum": ["Balanced", "Strict", "Intense"] },
+        "morningCheckIn": { "type": "string", "maxLength": 10, "pattern": "^[0-2][0-9]:[0-5][0-9]$" },
+        "eveningCheckIn": { "type": "string", "maxLength": 10, "pattern": "^[0-2][0-9]:[0-5][0-9]$" },
+        "distractionLimitMinutes": { "type": "number" },
+        "remindersEnabled": { "type": "boolean" },
+        "fixedConstraints": { "type": "array", "description": "Bounded list (<= 24) of recurring fixed time constraints such as classes, work, commute, and meals." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "onboardingCompleted", "dailyStudyTargetMinutes", "strictness", "createdAt", "updatedAt"]
+    },
+    "Task": {
+      "title": "Task",
+      "description": "User task or deadline with milestones and evidence-gated completion fields.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "category": { "type": "string", "enum": ["Academic", "Assignments", "Labs", "Exams", "Projects", "Career"] },
+        "priority": { "type": "string", "enum": ["Critical", "High", "Medium", "Low"] },
+        "status": { "type": "string", "enum": ["Not Started", "In Progress", "Completed", "Overdue", "Rescheduled"] },
+        "difficulty": { "type": "string", "enum": ["Easy", "Moderate", "Hard", "Intense"] },
+        "preparationLevel": { "type": "number" },
+        "dueDate": { "type": "string", "maxLength": 40 },
+        "estimatedMinutes": { "type": "number" },
+        "proofRequirement": { "type": "string", "maxLength": 600 },
+        "followUpQuestions": { "type": "array" },
+        "milestones": { "type": "array" },
+        "evidence": { "type": "object" },
+        "completedAt": { "type": "string", "maxLength": 50 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "category", "priority", "status", "estimatedMinutes", "createdAt", "updatedAt"]
+    },
+    "ScheduleDay": {
+      "title": "ScheduleDay",
+      "description": "Daily generated or edited schedule itinerary containing bounded time blocks with AI reasoning.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "summary": { "type": "string", "maxLength": 1500 },
+        "focusMinutesPlanned": { "type": "number" },
+        "generatedAt": { "type": "string", "maxLength": 50 },
+        "blocks": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "date", "blocks", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "AI Mentor persistent chat message.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["user", "assistant"] },
+        "content": { "type": "string", "minLength": 1, "maxLength": 12000 },
+        "triggerType": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "role", "content", "createdAt"]
+    },
+    "StudySession": {
+      "title": "StudySession",
+      "description": "Recorded focused study session or recovery sprint.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "label": { "type": "string", "maxLength": 160 },
+        "type": { "type": "string", "enum": ["focus", "recovery", "deep-work"] },
+        "durationMinutes": { "type": "number" },
+        "taskId": { "type": "string", "maxLength": 128 },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "hourOfDay": { "type": "number" },
+        "completedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "label", "type", "durationMinutes", "date", "completedAt"]
+    },
+    "ScreenLog": {
+      "title": "ScreenLog",
+      "description": "User-logged or imported screen-time entry.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "appOrSite": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "category": { "type": "string", "enum": ["Academic", "Coding", "Career", "Social Media", "Gaming", "Entertainment", "Other"] },
+        "minutes": { "type": "number" },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "source": { "type": "string", "enum": ["manual", "csv", "json"] },
+        "notes": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "appOrSite", "category", "minutes", "date", "source", "createdAt"]
+    },
+    "Subject": {
+      "title": "Subject",
+      "description": "AI Tutor subject workspace.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "masteryPercent": { "type": "number" },
+        "weakTopics": { "type": "string", "maxLength": 1000 },
+        "upcomingEval": { "type": "string", "maxLength": 200 },
+        "notes": { "type": "string", "maxLength": 25000 },
+        "preferredMode": { "type": "string", "enum": ["Beginner Teaching", "Examination", "Viva", "Coding Practice", "Revision", "Mock Test"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "masteryPercent", "createdAt", "updatedAt"]
+    },
+    "TutorMessage": {
+      "title": "TutorMessage",
+      "description": "Conversation message inside a subject AI Tutor workspace.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["user", "assistant"] },
+        "mode": { "type": "string", "enum": ["Beginner Teaching", "Examination", "Viva", "Coding Practice", "Revision", "Mock Test"] },
+        "content": { "type": "string", "minLength": 1, "maxLength": 12000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "role", "mode", "content", "createdAt"]
+    },
+    "CareerTrack": {
+      "title": "CareerTrack",
+      "description": "User-configurable career roadmap track with milestones.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "targetDate": { "type": "string", "maxLength": 40 },
+        "progressPercent": { "type": "number" },
+        "problemsSolved": { "type": "number" },
+        "projectsBuilt": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "milestones": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "progressPercent", "createdAt", "updatedAt"]
+    },
+    "BehaviourEvent": {
+      "title": "BehaviourEvent",
+      "description": "Recorded accountability event such as missed block, recovery sprint, or evidence verification.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "eventType": { "type": "string", "enum": ["missed_block", "recovery_completed", "evidence_verified", "evidence_needs_work", "schedule_generated", "task_completed", "distraction_alert"] },
+        "classification": { "type": "string", "maxLength": 60 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "detail": { "type": "string", "maxLength": 1500 },
+        "mentorResponse": { "type": "string", "maxLength": 1500 },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "eventType", "title", "date", "createdAt"]
+    },
+    "WeeklyReport": {
+      "title": "WeeklyReport",
+      "description": "AI Weekly Behaviour Review grounded in recorded database records.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "weekRange": { "type": "string", "maxLength": 60 },
+        "headline": { "type": "string", "maxLength": 240 },
+        "summary": { "type": "string", "maxLength": 2500 },
+        "wins": { "type": "array" },
+        "gaps": { "type": "array" },
+        "nextWeekFocus": { "type": "array" },
+        "accountabilityScore": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "weekRange", "headline", "summary", "accountabilityScore", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user isolated profile, preferences, sleep schedule, and fixed daily constraints."
+    },
+    "/users/{userId}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/Task" },
+      "description": "User tasks and deadlines with milestones and evidence-gated completion."
+    },
+    "/users/{userId}/scheduleDays/{dateId}": {
+      "schema": { "$ref": "#/entities/ScheduleDay" },
+      "description": "Autonomous daily schedule itineraries keyed by YYYY-MM-DD."
+    },
+    "/users/{userId}/chatMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Persistent AI Mentor chat history."
+    },
+    "/users/{userId}/studySessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/StudySession" },
+      "description": "Logged focused study sessions and recovery sprints."
+    },
+    "/users/{userId}/screenLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ScreenLog" },
+      "description": "Manual or imported screen-time and distraction records."
+    },
+    "/users/{userId}/subjects/{subjectId}": {
+      "schema": { "$ref": "#/entities/Subject" },
+      "description": "AI Tutor subject workspaces and uploaded notes."
+    },
+    "/users/{userId}/subjects/{subjectId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/TutorMessage" },
+      "description": "Tutor conversation messages inside a subject workspace."
+    },
+    "/users/{userId}/careerTracks/{trackId}": {
+      "schema": { "$ref": "#/entities/CareerTrack" },
+      "description": "Career roadmap tracks and milestones."
+    },
+    "/users/{userId}/behaviourEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/BehaviourEvent" },
+      "description": "Recorded accountability events and missed-block classifications."
+    },
+    "/users/{userId}/weeklyReports/{reportId}": {
+      "schema": { "$ref": "#/entities/WeeklyReport" },
+      "description": "Generated AI weekly behaviour reviews."
+    }
+  }
+}
